@@ -310,16 +310,16 @@ function applyStatsToMedals(data) {
         s[item.name] = item.value;
     });
 
-    // --- STEP B.2: AUTOMATED WEAPON GRID GENERATION ---
+    // --- STEP B.2: AUTOMATED WEAPON GRID GENERATION (SAFE VERSION) ---
     const weaponGrid = document.getElementById('auto-weapon-grid');
-    if (weaponGrid && profile.weapons) {
+    if (weaponGrid && profile.weapons && profile.weapons.length > 0) {
         weaponGrid.innerHTML = ''; 
 
         profile.weapons.forEach(gun => {
-            const kills = gun.kills || 0;
-            let tier = "";
+            // Safe check for kills: looks in 'gun.kills' OR 'gun.stats.kills'
+            const kills = gun.kills || (gun.stats ? gun.stats.kills : 0) || 0;
             
-            // 5-Tier System aligned with Azerpug assets
+            let tier = "bronze";
             if (kills >= 1200) tier = "elite";
             else if (kills >= 960) tier = "platinum";
             else if (kills >= 720) tier = "gold";
@@ -334,8 +334,9 @@ function applyStatsToMedals(data) {
                     <span class="badge-count">${Math.floor(kills)}</span>
                     <img src="assets/${gunId}_${tier}.webp" 
                          class="medal-img ${isEarned}" 
-                         id="badge-${gunId}-img">
-                    <p>${gun.weaponName}</p>
+                         id="badge-${gunId}-img"
+                         onerror="this.style.opacity='0.3';"> 
+                    <p style="font-size: 10px; color: #888;">${gun.weaponName}</p>
                 </div>
             `;
         });
