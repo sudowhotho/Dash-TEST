@@ -326,7 +326,7 @@ function applyStatsToMedals(data) {
             else if (kills >= 360) tier = "silver";
             else tier = "bronze";
 
-            const gunId = gun.weaponName.toLowerCase().replace(/[\s.-]/g, '');
+            const gunId = gun.weaponName.toLowerCase().replace(/[^a-z0-9]/g, '');
             const isEarned = kills >= 30 ? 'earned' : '';
             
             weaponGrid.innerHTML += `
