@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>BF6 Legacy Medal Prototype</title>
+    <style>
+        /* --- 1. CSS: THE SKIN (STYLING & ANIMATION) --- */
+        :root {
+            --glow-color: rgba(26, 223, 26, 0.767);
+            --locked-color: #444;
+            --earned-color: #26b832;
+        }
+
+        body {
+            background-color: #0b0f12; /* Tactical Dark Theme */
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items:flex-start; /* Allows the dashboard to start at the top */
+            min-height: 100vh; /* Ensures the background covers the whole page */
+            margin: 0;
+            padding: 40px 0; /* Adds spacing so the content doesn't touch the screen edges */
+        }
+
+        .dashboard-container {
+            text-align: center;
+            border: 1px solid #333;
+            padding: 40px;
+            background: rgba(20, 25, 30, 0.9);
+        }
+
+        /* The Medal Container */
+        .medal-slot {
+            position: relative;
+            display: inline-block;
+            cursor: help;
+            overflow: visible; /* Added to ensure tooltip isn't clipped */
+        }
+
+        /* The base state for any medal */
+        .medal-img {
+            width: 80px;
+            height: 80px;
+            transition: all 0.3s ease; /* Smooth transition when earned */
+            filter: grayscale(100%) brightness(40%); /* Locked state */
+            opacity: 0.6;
+        }
+
+        /* The state when a medal is EARNED */
+        .medal-img.earned {
+            filter: grayscale(0%) brightness(100%) drop-shadow(0 0 10px rgba(255, 215, 0, 0.5)); 
+            opacity: 1;
+        }
+
+        /* The Hover Logic: Glow & Scale */
+        .medal-img.earned:hover {
+            transform: scale(1.15);
+            filter: drop-shadow(0 0 20px var(--glow-color));
+            z-index: 1; /* Keeps the image at a lower stack than the tooltip */
+        }
+
+        /* Custom Tooltip Logic */
+        .medal-slot::after {
+            content: attr(data-requirement);
+            position: absolute;
+            bottom: -60px; /* Increased from -50px to give more room for scaled images */
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: #ccc;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            white-space: nowrap;
+            opacity: 0;
+            visibility: hidden; /* Use visibility + opacity for cleaner transitions */
+            transition: opacity 0.3s, visibility 0.3s;
+            pointer-events: none;
+            border: 1px solid var(--glow-color);
+            z-index: 100; /* Forces tooltip to the front of the stack */
+        }
+
+        .medal-slot:hover::after {
+            opacity: 1;
+            visibility: visible;
+        }
+
+                /* Layout for the sections */
+        .award-section {
+            margin-bottom: 50px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.02); /* Very subtle box around sections */
+            border-radius: 8px;
+        }
+
+        .section-title {
+            text-align: left;
+            color: #888;
+            font-size: 14px;
+            letter-spacing: 2px;
+            border-left: 3px solid #ffaa00; /* A "Tactical" accent line */
+            padding-left: 15px;
+            margin-bottom: 25px;
+        }
+
+        /* This makes the medals and badges sit in a clean row */
+        .award-grid {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-start;
+            gap: 30px; /* Even spacing between every item */
+        }
+
+        .section-divider {
+            border: 0;
+            height: 1px;
+            background: linear-gradient(to right, #333, transparent);
+            margin: 40px 0;
+        }
+
+        .badge-count {
+            position: absolute;
+            top: -10px;
+            right: -5px;
+            background: rgba(0, 212, 255, 0.9); /* Cyan tactical theme */
+            color: black;
+            font-weight: bold;
+            font-size: 11px;
+            padding: 2px 6px;
+            border-radius: 10px;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+            /* Unique glow for the top tier */
+        img[src*="_elite.webp"].earned {
+            filter: grayscale(0%) brightness(110%) drop-shadow(0 0 15px #ff4400);
+            border: 1px solid rgba(255, 68, 0, 0.4);
+            border-radius: 50%;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="login-overlay" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:999; display:flex; flex-direction:column; justify-content:center; align-items:center;">
+        <h2 style="color:#00d4ff; margin-bottom:20px;">ENTER PSN ID TO SYNC SERVICE RECORD</h2>
+        <input type="text" id="psn-input" placeholder="PlayStation Network ID" style="padding:15px; width:300px; border-radius:5px; border:1px solid #00d4ff; background:#111; color:white; font-size:1.1rem; text-align:center;">
+        <button onclick="startSync()" style="margin-top:20px; padding:10px 40px; background:#00d4ff; color:black; font-weight:bold; cursor:pointer; border:none; border-radius:5px;">SYNC STATS</button>
+        <p id="error-msg" style="color:red; margin-top:15px; display:none;"></p>
+    </div>
+
+    <div class="dashboard-container">
+        <div id="player-header" style="margin-bottom: 30px; padding: 20px; border: 1px solid #00d4ff; background: rgba(0, 212, 255, 0.05); display: none;">
+            <h2 id="display-name" style="margin: 0; color: #00d4ff; text-transform: uppercase;">PLAYER NAME</h2>
+            <div style="display: flex; justify-content: center; gap: 40px; margin-top: 10px;">
+                <div>
+                    <p style="color: #888; font-size: 12px; margin: 0;">CURRENT RANK</p>
+                    <h3 id="player-rank" style="margin: 5px 0; font-size: 24px;">--</h3>
+                </div>
+                <div>
+                    <p style="color: #888; font-size: 12px; margin: 0;">LEVEL</p>
+                    <h3 id="player-level" style="margin: 5px 0; font-size: 24px;">--</h3>
+                </div>
+            </div>
+        </div>
+        <h1>SERVICE RECORD</h1>
+    
+        <!-- SECTION 1: COMBAT BADGES -->
+        <div class="award-section" id="badges-container">
+            <h2 class="section-title">COMBAT BADGES</h2>
+            <div class="award-grid">
+                <!-- Your Badge Blocks Go Here -->
+                <div class="medal-slot" id="badge-assault-basic" 
+                    data-requirement="Assault Combat: Basic (5K + 0.2h), Veteran (20K + 15h), Expert (40K + 100h)">
+                    <span class="badge-count" id="assault-count">0</span> 
+                    <img src="assets/assault_badge_bronze.png" class="medal-img" id="assault-badge-img">
+                    <p>Assault Combat</p>
+                </div>
+                <!-- Add more badges here -->
+                <div class="medal-slot" id="badge-engineer-combat" data-requirement="BF2 Requirement: 10 Kills in a round as Engineer Class">
+                    <span class="badge-count" id="engineer-combat-badge-count">0</span> 
+                    <img src="assets/engineer_combat.png" class="medal-img" id="engineer-combat-badge-img">
+                    <p>Basic Engineer Combat</p>
+                </div>
+                <div class="medal-slot" id="badge-engineer-basic" data-requirement="BF2 Requirement: 5 Repair points in a round as Engineer Class">
+                    <span class="badge-count" id="engineer-basic-count">0</span> 
+                    <img src="assets/engineer_basic.png" class="medal-img" id="engineer-basic-badge-img">
+                    <p>Basic Engineer</p>
+                </div>
+                <div class="medal-slot" id="badge-medic-basic" data-requirement="BF2 Requirement: 5 Heal points in a round as Support Class">
+                    <span class="badge-count" id="support-count">0</span> 
+                    <img src="assets/basic_medic.png" class="medal-img" id="support-badge-img">
+                    <p>Basic First Aid</p>
+                </div>
+                <div class="medal-slot" id="badge-medic-basic-combat" data-requirement="BF2 Requirement: 10 Kills in a round as Support Class">
+                    <span class="badge-count" id="medic-count">0</span> 
+                    <img src="assets/medic_combat.png" class="medal-img" id="medic-badge-img">
+                    <p>Basic Medic Combat</p>
+                </div>
+                <div class="medal-slot" id="badge-medic-vet-combat" data-requirement="BF2 Requirement: 20 Kills in a round as Support Class">
+                    <span class="badge-count" id="vet-medic-count">0</span> 
+                    <img src="assets/vet_med_combat.png" class="medal-img" id="vet-medic-badge-img">
+                    <p>Veteran Medic Combat</p>
+                </div>
+                <div class="medal-slot" id="badge-class-command" data-requirement="BF2 Requirement: Capture 40 objective points">
+                    <span class="badge-count" id="command-count">0</span> 
+                    <img src="assets/basic_command.png" class="medal-img" id="command-badge-img">
+                    <p>Basic Command</p>
+            </div>
+            <div class="medal-slot" id="badge-engineer-basic-tank" data-requirement="BF2 Requirement: Destroy 10 Tanks in a round as Engineer Class">
+                <span class="badge-count" id="anti-tank-badge-count">0</span> 
+                <img src="assets/anti_tank_badge.png" class="medal-img" id="anti-tank-badge-img">
+                <p>Basic Anti-Tank</p>
+            </div>     
+            <div class="medal-slot" id="badge-explosive-ordnance" 
+                data-requirement="Explosive Ordnance: Basic (5K/600D), Veteran (20K/2500D), Expert (30K/5000D)">
+                <span class="badge-count" id="expl-ord-count">0</span> <img src="assets/explosive_ordnance_bronze.png" class="medal-img" id="expl-ord-badge-img">
+                <p>Explosive Ordnance</p>
+            </div>
+        </div>
+    
+        <hr class="section-divider">
+    
+        <!-- SECTION 2: LEGACY MEDALS -->
+        <div class="award-section" id="medals-container">
+            <h2 class="section-title">LEGACY MEDALS</h2>
+            <div class="award-grid">
+                <!-- Your Medal Blocks Go Here -->
+                <div class="medal-slot" id="medal-infantry" data-requirement="Combat Infantry: Reach 200 total hours of career playtime">
+                    <img src="assets/infantry_medal.png" class="medal-img" id="infantry-img">
+                    <p>Combat Infantry</p>
+                </div>
+                <!-- Add more medals here -->
+                <!-- use 100 hours played as USMC char as all 3 reqs -->
+                <div class="medal-slot" id="medal-usmc" data-requirement="USMC: 100 Rounds, 100 Hours, 100 Wins as: Cliff, Haz, or Murphy">
+                    <img src="assets/naval_cross.png" class="medal-img" id="naval-cross-img">
+                    <p>Naval Cross</p>
+                </div>
+                <div class="medal-slot" id="medal-mec" data-requirement="MEC: 100 Rounds, 100 Hours, 100 Wins as: Idris, Laila, or Gideon">
+                    <img src="assets/golden_scimitar.png" class="medal-img" id="golden-scimitar-img">
+                    <p>Golden Scimitar</p>
+                </div>
+                <div class="medal-slot" id="medal-pla" data-requirement="PLA: 100 Rounds, 100 Hours, 100 Wins as: Scorcher, Copperpulse, Brazer, or Ibrahim">
+                    <img src="assets/pax_medal.png" class="medal-img" id="pax-medal-img">
+                    <p>People's Medallion</p>
+                </div>
+            </div>
+            </div>
+        </div>
+        <div class="award-section" id="weapon-mastery-container">
+            <h2 class="section-title">WEAPON MASTERY</h2>
+            <div class="award-grid" id="auto-weapon-grid">
+                </div>
+        </div>
+    </div>
+    
+
+    <script>
+    async function startSync() {
+    const psnId = document.getElementById('psn-input').value.trim();
+    const errorMsg = document.getElementById('error-msg');
+    
+    if (!psnId) {
+        errorMsg.innerText = "Please enter an ID.";
+        errorMsg.style.display = 'block';
+        return;
+    }
+
+    errorMsg.innerText = "Accessing Games-Tools API...";
+    errorMsg.style.display = 'block';
+    errorMsg.style.color = '#00d4ff';
+
+    try {
+        // Updated BF6 Endpoint (2026 Stable version)
+        // Updated code to match your working URL
+        const apiURL = `https://api.gametools.network/bf6/profile/?name=${encodeURIComponent(psnId)}&platform=ps5&skip_battlelog=true&lang=en-us`;
+        const response = await fetch(`https://corsproxy.io/?${encodeURIComponent(apiURL)}`);
+        
+        if (!response.ok) throw new Error("ID not found or Private Profile");
+
+        const data = await response.json();
+        
+        console.log("FULL API RESPONSE:", data); // <--- ADD THIS HERE
+        
+        // Success! Hide the overlay and process medals
+        document.getElementById('login-overlay').style.display = 'none';
+        applyStatsToMedals(data);
+
+    } catch (err) {
+        errorMsg.innerText = "Error: " + err.message;
+        errorMsg.style.color = 'red';
+    }
+}
+
+function applyStatsToMedals(data) {
+    const profile = data.playerProfiles[0];
+    const header = document.getElementById('player-header');
+    
+    if (header && profile) {
+        header.style.display = 'block';
+        document.getElementById('display-name').innerText = data.userName || data.name || "PLAYER";
+        document.getElementById('player-rank').innerText = profile.rankName || "PRIVATE";
+        document.getElementById('player-level').innerText = profile.playerCard.rank || "0";
+    }
+
+    const s = {};
+    profile.stats.forEach(item => {
+        s[item.name] = item.value;
+    });
+
+    // --- STEP B.2: AUTOMATED WEAPON GRID GENERATION ---
+    const weaponGrid = document.getElementById('auto-weapon-grid');
+    if (weaponGrid && profile.weapons) {
+        weaponGrid.innerHTML = ''; 
+
+        profile.weapons.forEach(gun => {
+            const kills = gun.kills || 0;
+            let tier = "";
+            
+            // 5-Tier System aligned with Azerpug assets
+            if (kills >= 1200) tier = "elite";
+            else if (kills >= 960) tier = "platinum";
+            else if (kills >= 720) tier = "gold";
+            else if (kills >= 360) tier = "silver";
+            else tier = "bronze";
+
+            const gunId = gun.weaponName.toLowerCase().replace(/[\s.-]/g, '');
+            const isEarned = kills >= 30 ? 'earned' : '';
+            
+            weaponGrid.innerHTML += `
+                <div class="medal-slot" data-requirement="${gun.weaponName} Mastery">
+                    <span class="badge-count">${Math.floor(kills)}</span>
+                    <img src="assets/${gunId}_${tier}.webp" 
+                         class="medal-img ${isEarned}" 
+                         id="badge-${gunId}-img">
+                    <p>${gun.weaponName}</p>
+                </div>
+            `;
+        });
+    }
+
+    // --- STEP C: THE REQS MAP (Simplified) ---
+    const REQS = {
+        'assault-badge-img': { 
+            val_kills: s.kills_assault_inround_cb || 0,
+            val_time: (s.tp_kit_assault || 0) / 3600
+        },
+        'engineer-combat-badge-img': { val: s.kills_engineer_inround_cb || 0, goal: 10 },
+        'engineer-basic-badge-img': { val: s.assists_repair_inround_cb || 0, goal: 5 },
+        'support-badge-img': { val: s.revives_inround_cb || 0, goal: 5 },
+        'medic-badge-img': { val: s.kills_support_inround_cb || 0, goal: 10 },
+        'vet-medic-badge-img': { val: s.kills_support_inround_cb || 0, goal: 20 },
+        'command-badge-img': { val: s.cap_obj_inround_cb || 0, goal: 40 },
+        'anti-tank-badge-img': { val: s.destroy_heav_veh_inround_cb || 0, goal: 10 },
+        'expl-ord-badge-img': { 
+            val_kills: (s.kills_grenade_inround_cb || 0) + (s.Kills_GLaunchers_Assault_InRound_cb || 0),
+            val_dmg: (s.dmg_toveh_eng_lanch_inround_cb || 0) + (s.dmg_toveh_eng_mines_inround_cb || 0)
+        },
+        'infantry-img': { 
+            val: ((s.tp_kit_assault || 0) + (s.tp_kit_support || 0) + (s.tp_kit_engineer || 0) + (s.tp_kit_recon || 0)) / 3600, 
+            goal: 200 
+        },
+        'naval-cross-img': { val: (s.tp_kit_assault || 0) / 3600, goal: 100 },
+        'golden-scimitar-img': { val: (s.tp_kit_support || 0) / 3600, goal: 100 },
+        'pax-medal-img': { val: (s.tp_kit_recon || 0) / 3600, goal: 100 }
+    };
+
+    // --- STEP D: UI UPDATE LOOP (Weapons block removed) ---
+    for (const [id, req] of Object.entries(REQS)) {
+        const img = document.getElementById(id);
+        if (!img) continue;
+
+        if (id === 'expl-ord-badge-img') {
+            const kills = Number(req.val_kills) || 0;
+            const dmg = Number(req.val_dmg) || 0;
+            let tier = "";
+            if (kills >= 30 || dmg >= 5000) tier = "gold";
+            else if (kills >= 20 || dmg >= 2500) tier = "silver";
+            else if (kills >= 5 || dmg >= 600) tier = "bronze";
+
+            if (tier !== "") {
+                img.src = `assets/explosive_ordnance_${tier}.png`;
+                img.classList.add('earned');
+            }
+            document.getElementById('expl-ord-count').innerText = Math.floor(kills);
+
+        } else if (id === 'assault-badge-img') {
+            const kills = Number(req.val_kills) || 0;
+            const hours = Number(req.val_time) || 0;
+            let tier = "";
+            if (kills >= 40 && hours >= 100) tier = "gold";
+            else if (kills >= 20 && hours >= 15) tier = "silver";
+            else if (kills >= 5 && hours >= 0.2) tier = "bronze";
+
+            if (tier !== "") {
+                img.src = `assets/assault_badge_${tier}.png`;
+                img.classList.add('earned');
+            }
+            document.getElementById('assault-count').innerText = Math.floor(kills);
+
+        } else {
+            const val = Number(req.val) || 0;
+            const baseId = id.replace('-badge-img', '').replace('-img', '');
+            const countSpan = document.getElementById(`${baseId}-count`);
+            
+            if (countSpan) countSpan.innerText = Math.floor(val);
+            if (val >= req.goal) {
+                img.classList.add('earned');
+            }
+        }
+    } // This correctly closes the for...of loop
+} // This correctly closes the applyStatsToMedals function
+</script>
+</body>
+</html>
